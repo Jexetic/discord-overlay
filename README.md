@@ -11,25 +11,22 @@ Discord app  ⇄  helper (.exe, tray)  ⇄  OBS browser source (http://127.0.0.1
 ```
 
 - **helper/** is a small Windows tray app written in Go. It talks to the Discord desktop app over its local IPC pipe, follows your selected voice channel, and serves the overlay page plus a live feed on `127.0.0.1`.
-- Sign-in happens in the exe: it swaps Discord's one-time code for a token using the app's client secret, which is baked into the exe at build time.
-
-> **About the secret:** anyone with the exe could dig the client secret out of it. For a private app shared with a few friends that's low risk, because Discord only lets the app's testers use RPC. If it ever leaks, reset the secret in the Developer Portal and rebuild.
+- Sign-in happens in the exe. Each user enters **their own Discord app's** Client ID and Client Secret on the helper's settings page, and they're saved only on that computer (`%APPDATA%\DiscordVoiceOverlay\config.json`). Nothing is baked into the exe, so it's safe to share.
 
 Browser pages can't reach Discord's local IPC pipe, and the browser connection StreamKit uses is limited to old, whitelisted apps. That's why the helper is needed.
 
-## One-time setup (owner)
+## Getting the exe
 
-1. **Discord app.** In the [Developer Portal](https://discord.com/developers/applications), click **New Application**. Copy the **Client ID**, then reset and copy the **Client Secret** on the OAuth2 page. Add the redirect `http://localhost` under OAuth2 > Redirects.
-2. **Testers.** Until Discord approves the app, only you and invited testers can use it (up to 50). Invite friends under **App Testers**, and have each one accept.
-3. **Build settings.** In this GitHub repo, open Settings > Secrets and variables > Actions. Add a **variable** `DISCORD_CLIENT_ID` and a **secret** `DISCORD_CLIENT_SECRET`. The **Build helper** workflow then produces `DiscordVoiceOverlay.exe` with both baked in. You'll find it under the workflow run's Artifacts. Pushing a `v*` tag also attaches it to a release.
+Download `DiscordVoiceOverlay.exe` from the latest **Build helper** workflow run (Artifacts) or from a release. Pushing a `v*` tag attaches the exe to a release.
 
-## Using it (everyone)
+## Setup (each user)
 
-1. Run `DiscordVoiceOverlay.exe`. A tray icon appears.
-2. The first time, Discord shows an approval prompt. Click **Authorize**.
-3. Right-click the tray icon and choose **Customize overlay…** to pick colors and options, then copy the URL.
-4. In OBS, add a **Browser** source and paste the URL. It's `http://127.0.0.1:47823/` plus any options.
-5. If you like, tick **Start with Windows** in the tray menu.
+1. **Discord app.** In the [Developer Portal](https://discord.com/developers/applications), click **New Application**. On the OAuth2 page, copy the **Client ID**, reset and copy the **Client Secret**, and add the redirect `http://localhost`. Or use app details someone shared with you. In that case the app's owner must add you under **App Testers** and you must accept, because Discord only lets the owner and up to 50 testers use an unapproved app.
+2. Run `DiscordVoiceOverlay.exe`. A tray icon appears and the settings page opens.
+3. Paste the Client ID and Secret and click **Save and connect**. Discord shows an approval prompt. Click **Authorize**.
+4. On the same page, pick colors (including the speaking outline) and options, then copy the URL.
+5. In OBS, add a **Browser** source and paste the URL. It's `http://127.0.0.1:47823/` plus any options.
+6. If you like, tick **Start with Windows** in the tray menu. **Settings…** in the tray menu reopens the page.
 
 ## Overlay options
 
@@ -48,15 +45,9 @@ Use the setup page, or add these to the URL yourself:
 
 The markup uses the same class names as StreamKit (`.voice-state`, `.avatar.speaking`, `.name`), so StreamKit custom CSS often works in OBS's Custom CSS box. Each row also has `data-userid` for per-user styling.
 
-## Overrides
+## Files and flags
 
-Without baked-in values, the helper reads `%APPDATA%\DiscordVoiceOverlay\config.json`:
-
-```json
-{ "client_id": "123…", "client_secret": "…", "port": 47823 }
-```
-
-You can also pass `-client-id`, `-client-secret` and `-port` flags. The log is `helper.log` in the same folder.
+Settings live in `%APPDATA%\DiscordVoiceOverlay\config.json`, next to `token.json` (the saved Discord login) and `helper.log`. The flags `-client-id`, `-client-secret` and `-port` override the file.
 
 ## Development
 

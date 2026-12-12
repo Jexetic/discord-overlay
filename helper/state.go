@@ -57,7 +57,7 @@ type ChannelInfo struct {
 }
 
 type Snapshot struct {
-	Status  string       `json:"status"` // starting | discord_offline | authorizing | connected | error
+	Status  string       `json:"status"` // starting | needs_setup | discord_offline | authorizing | connected | error
 	Message string       `json:"message,omitempty"`
 	SelfID  string       `json:"selfId,omitempty"`
 	Channel *ChannelInfo `json:"channel"`
@@ -221,6 +221,8 @@ func (s *State) StatusLine() string {
 			return "Connected, not in a voice channel"
 		}
 		return fmt.Sprintf("In %s (%d)", snap.Channel.Name, len(snap.Members))
+	case "needs_setup":
+		return "Enter your Discord app details"
 	case "discord_offline":
 		return "Waiting for Discord..."
 	case "authorizing":

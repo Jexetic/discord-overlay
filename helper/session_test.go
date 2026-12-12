@@ -123,7 +123,7 @@ func TestSessionFollowsVoiceChannel(t *testing.T) {
 	tokenEndpoint = tokenSrv.URL
 	defer func() { tokenEndpoint = discordTokenURL }()
 	st := newState()
-	go runSession(Config{ClientID: "id", ClientSecret: "shh"}, st)
+	go runSession(Config{ClientID: "id", ClientSecret: "shh"}, st, make(chan struct{}))
 
 	waitFor(t, func() bool {
 		s := st.Snapshot()

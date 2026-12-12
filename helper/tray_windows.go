@@ -21,11 +21,16 @@ import (
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 const appName = "DiscordVoiceOverlay"
 
-func runTray(cfg Config, st *State) {
-	systray.Run(func() { onTrayReady(cfg, st) }, func() {})
+func runTray(store *ConfigStore, st *State) {
+	systray.Run(func() { onTrayReady(store.Get(), st) }, func() {})
 }
 
+func openBrowser(u string) { _ = exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start() }
+
 func onTrayReady(cfg Config, st *State) {
+	if !cfg.Complete() {
+		openBrowser(cfg.SetupURL()) // first run: ask for the Discord app details
+	}
 	systray.SetIcon(trayIcon())
 	systray.SetTitle("Discord Voice Overlay")
 	systray.SetTooltip("Discord Voice Overlay")
@@ -33,7 +38,7 @@ func onTrayReady(cfg Config, st *State) {
 	status := systray.AddMenuItem(st.StatusLine(), "")
 	status.Disable()
 	systray.AddSeparator()
-	open := systray.AddMenuItem("Customize overlay...", "Pick colors and options, then copy the OBS URL")
+	open := systray.AddMenuItem("Settings...", "Discord app details, colors and the OBS URL")
 	copyURL := systray.AddMenuItem("Copy overlay URL for OBS", cfg.OverlayURL())
 	autostart := systray.AddMenuItemCheckbox("Start with Windows", "", autostartEnabled())
 	signOut := systray.AddMenuItem("Sign out of Discord", "Forget the saved login; Discord will ask again")
@@ -51,7 +56,7 @@ func onTrayReady(cfg Config, st *State) {
 		for {
 			select {
 			case <-open.ClickedCh:
-				_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", cfg.OverlayURL()+"setup.html").Start()
+				openBrowser(cfg.SetupURL())
 			case <-copyURL.ClickedCh:
 				if err := setClipboard(cfg.OverlayURL()); err != nil {
 					log.Printf("clipboard: %v", err)
