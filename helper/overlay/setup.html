@@ -16,11 +16,26 @@
   main { flex: 1; display: flex; flex-direction: column; padding: 20px; gap: 8px; }
   iframe { flex: 1; border: 1px dashed #4e5058; border-radius: 8px; background: repeating-conic-gradient(#3a3c42 0 25%, #34363b 0 50%) 0 0/24px 24px; }
   small { color: #949ba4; }
+  a { color: #00a8fc; }
+  fieldset.app { border: 1px solid #1e1f22; border-radius: 6px; display: flex; flex-direction: column; gap: 8px; padding: 10px; margin: 0; }
+  legend { color: #fff; font-weight: 600; padding: 0 4px; }
+  .pill { font-size: 13px; padding: 6px 8px; border-radius: 4px; background: #1e1f22; }
+  .pill.ok { color: #23a55a; } .pill.warn { color: #f0b232; } .pill.bad { color: #f23f43; }
 </style>
 </head>
 <body>
 <form id="f">
   <h1>Overlay setup</h1>
+  <fieldset class="app">
+    <legend>Discord app</legend>
+    <div id="appStatus" class="pill">Checking...</div>
+    <input id="clientId" placeholder="Client ID" autocomplete="off" inputmode="numeric">
+    <input id="clientSecret" type="password" placeholder="Client Secret" autocomplete="off">
+    <button type="button" id="saveApp">Save and connect</button>
+    <small id="appMsg"></small>
+    <small>Copy both from the OAuth2 page of your app in the <a href="https://discord.com/developers/applications" target="_blank">Developer Portal</a>. They stay on this computer.</small>
+  </fieldset>
+  <h1>Look</h1>
   <label>Speaking outline color <input type="color" name="speaking_color" value="#43b581"></label>
   <label>Name text color <input type="color" name="text_color" value="#ffffff"></label>
   <label>Name background <input type="color" name="bg_color" value="#1e2124"></label>
@@ -76,6 +91,45 @@
     u.select(); navigator.clipboard?.writeText(u.value).catch(() => document.execCommand("copy"));
   };
   build();
+
+  // Discord app details and live connection status.
+  const $ = (id) => document.getElementById(id);
+  fetch("/config").then((r) => r.json()).then((c) => {
+    $("clientId").value = c.client_id || "";
+    if (c.has_secret) $("clientSecret").placeholder = "Client Secret (saved; leave blank to keep)";
+  });
+  $("saveApp").onclick = async () => {
+    $("appMsg").textContent = "Saving...";
+    const r = await fetch("/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_id: $("clientId").value, client_secret: $("clientSecret").value }),
+    });
+    const c = await r.json().catch(() => ({}));
+    if (!r.ok) { $("appMsg").textContent = c.error || "Could not save."; return; }
+    $("clientSecret").value = "";
+    $("clientSecret").placeholder = "Client Secret (saved; leave blank to keep)";
+    $("appMsg").textContent = "Saved. Check Discord for an approval prompt.";
+  };
+  const STATUS = {
+    starting: ["Starting...", "warn"],
+    needs_setup: ["Enter your Discord app details below", "warn"],
+    discord_offline: ["Waiting for Discord to open", "warn"],
+    authorizing: ["Click Authorize in the Discord prompt", "warn"],
+    connected: ["Connected", "ok"],
+    error: ["Error", "bad"],
+  };
+  function showStatus(s) {
+    let [text, cls] = STATUS[s.status] || [s.status, "warn"];
+    if (s.status === "connected") text = s.channel ? `Connected: in ${s.channel.name} (${s.members.length})` : "Connected: not in a voice channel";
+    if (s.status === "error" && s.message) text += ": " + s.message;
+    $("appStatus").textContent = text;
+    $("appStatus").className = "pill " + cls;
+  }
+  (function connect() {
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onmessage = (e) => showStatus(JSON.parse(e.data));
+    ws.onclose = () => { showStatus({ status: "error", message: "helper not running" }); setTimeout(connect, 2000); };
+  })();
 </script>
 </body>
 </html>

@@ -14,7 +14,7 @@ import (
 //go:embed overlay
 var overlayFiles embed.FS
 
-func newServer(st *State) http.Handler {
+func newServer(st *State, store *ConfigStore) http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(overlayFiles, "overlay")
 	mux.Handle("/", http.FileServer(http.FS(sub)))
@@ -22,6 +22,33 @@ func newServer(st *State) http.Handler {
 	mux.HandleFunc("/state", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(st.Snapshot())
+	})
+
+	// App details for the setup page. The secret is never sent back out.
+	mux.HandleFunc("/config", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			// Only this helper's own page may change settings.
+			if r.Header.Get("Origin") != "http://"+r.Host {
+				http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+				return
+			}
+			var body struct {
+				ClientID     string `json:"client_id"`
+				ClientSecret string `json:"client_secret"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+				http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+				return
+			}
+			if err := store.SetApp(body.ClientID, body.ClientSecret); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+		}
+		cfg := store.Get()
+		_ = json.NewEncoder(w).Encode(map[string]any{"client_id": cfg.ClientID, "has_secret": cfg.ClientSecret != ""})
 	})
 
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {

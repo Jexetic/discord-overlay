@@ -14,17 +14,28 @@ var channelEvents = []string{
 
 // runDiscordLoop keeps a connection to Discord alive forever, reconnecting
 // whenever Discord is closed or restarted.
-func runDiscordLoop(cfg Config, st *State) {
+func runDiscordLoop(store *ConfigStore, st *State) {
 	for {
-		err := runSession(cfg, st)
-		if err != nil {
+		changed := store.Changed()
+		cfg := store.Get()
+		if !cfg.Complete() {
+			st.SetStatus("needs_setup", "")
+			<-changed
+			continue
+		}
+		if err := runSession(cfg, st, changed); err != nil {
 			log.Printf("session ended: %v", err)
 		}
-		time.Sleep(5 * time.Second)
+		select {
+		case <-changed:
+		case <-time.After(5 * time.Second):
+		}
 	}
 }
 
-func runSession(cfg Config, st *State) error {
+// runSession runs one connection to Discord. It returns when Discord goes
+// away or when the config changes (closed `stop`).
+func runSession(cfg Config, st *State, stop <-chan struct{}) error {
 	conn, err := dialDiscord()
 	if err != nil {
 		st.SetStatus("discord_offline", "")
@@ -32,6 +43,13 @@ func runSession(cfg Config, st *State) error {
 	}
 	r := newRPC(conn)
 	defer r.Close()
+	go func() {
+		select {
+		case <-stop:
+			r.Close() // unblocks any pending request, including AUTHORIZE
+		case <-r.Done():
+		}
+	}()
 
 	if err := r.Handshake(cfg.ClientID); err != nil {
 		st.SetStatus("error", "handshake failed: "+err.Error())
@@ -43,7 +61,10 @@ func runSession(cfg Config, st *State) error {
 			msg += " (is your account added as an app tester?)"
 		}
 		st.SetStatus("error", msg)
-		time.Sleep(25 * time.Second) // avoid spamming the approval prompt
+		select { // avoid spamming the approval prompt
+		case <-stop:
+		case <-time.After(25 * time.Second):
+		}
 		return err
 	}
 	st.SetStatus("connected", "")

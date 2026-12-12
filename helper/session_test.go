@@ -60,9 +60,8 @@ func TestSessionFollowsVoiceChannel(t *testing.T) {
 	defer ln.Close()
 
 	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]string
-		json.NewDecoder(r.Body).Decode(&body)
-		if body["code"] != "abc" {
+		r.ParseForm()
+		if r.Form.Get("code") != "abc" || r.Form.Get("client_secret") != "shh" {
 			w.WriteHeader(400)
 			return
 		}
@@ -121,8 +120,10 @@ func TestSessionFollowsVoiceChannel(t *testing.T) {
 		}
 	}()
 
+	tokenEndpoint = tokenSrv.URL
+	defer func() { tokenEndpoint = discordTokenURL }()
 	st := newState()
-	go runSession(Config{ClientID: "id", TokenURL: tokenSrv.URL}, st)
+	go runSession(Config{ClientID: "id", ClientSecret: "shh"}, st, make(chan struct{}))
 
 	waitFor(t, func() bool {
 		s := st.Snapshot()

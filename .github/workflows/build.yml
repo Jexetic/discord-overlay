@@ -24,12 +24,9 @@ jobs:
         env:
           GOOS: windows
           GOARCH: amd64
-          # Set these under Settings > Secrets and variables > Actions > Variables.
-          CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
-          TOKEN_URL: ${{ vars.TOKEN_URL }}
         run: |
           go build -trimpath \
-            -ldflags "-H windowsgui -s -w -X main.defaultClientID=${CLIENT_ID} -X main.defaultTokenURL=${TOKEN_URL} -X main.version=${GITHUB_REF_NAME}" \
+            -ldflags "-H windowsgui -s -w -X main.version=${GITHUB_REF_NAME}" \
             -o ../DiscordVoiceOverlay.exe .
       - uses: actions/upload-artifact@v4
         with:
