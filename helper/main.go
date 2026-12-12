@@ -14,31 +14,31 @@ import (
 
 // Defaults baked in at build time with:
 //
-//	go build -ldflags "-X main.defaultClientID=... -X main.defaultTokenURL=https://..."
+//	go build -ldflags "-X main.defaultClientID=... -X main.defaultClientSecret=..."
 var (
-	defaultClientID = ""
-	defaultTokenURL = ""
-	version         = "dev"
+	defaultClientID     = ""
+	defaultClientSecret = ""
+	version             = "dev"
 )
 
 type Config struct {
-	ClientID string `json:"client_id"`
-	TokenURL string `json:"token_url"`
-	Port     int    `json:"port"`
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+	Port         int    `json:"port"`
 }
 
 // loadConfig merges build defaults, then %APPDATA%\DiscordVoiceOverlay\config.json,
 // then command-line flags.
 func loadConfig() Config {
-	cfg := Config{ClientID: defaultClientID, TokenURL: defaultTokenURL, Port: 47823}
+	cfg := Config{ClientID: defaultClientID, ClientSecret: defaultClientSecret, Port: 47823}
 	if b, err := os.ReadFile(filepath.Join(configDir(), "config.json")); err == nil {
 		var fileCfg Config
 		if json.Unmarshal(b, &fileCfg) == nil {
 			if fileCfg.ClientID != "" {
 				cfg.ClientID = fileCfg.ClientID
 			}
-			if fileCfg.TokenURL != "" {
-				cfg.TokenURL = fileCfg.TokenURL
+			if fileCfg.ClientSecret != "" {
+				cfg.ClientSecret = fileCfg.ClientSecret
 			}
 			if fileCfg.Port != 0 {
 				cfg.Port = fileCfg.Port
@@ -46,7 +46,7 @@ func loadConfig() Config {
 		}
 	}
 	flag.StringVar(&cfg.ClientID, "client-id", cfg.ClientID, "Discord application client ID")
-	flag.StringVar(&cfg.TokenURL, "token-url", cfg.TokenURL, "URL of the Cloudflare token Worker")
+	flag.StringVar(&cfg.ClientSecret, "client-secret", cfg.ClientSecret, "Discord application client secret")
 	flag.IntVar(&cfg.Port, "port", cfg.Port, "local port for the overlay")
 	flag.Parse()
 	return cfg
@@ -70,8 +70,8 @@ func main() {
 	}
 
 	st := newState()
-	if cfg.ClientID == "" || cfg.TokenURL == "" {
-		st.SetStatus("error", "missing client ID or token URL; see README")
+	if cfg.ClientID == "" || cfg.ClientSecret == "" {
+		st.SetStatus("error", "missing client ID or client secret; see README")
 	} else {
 		go runDiscordLoop(cfg, st)
 	}
