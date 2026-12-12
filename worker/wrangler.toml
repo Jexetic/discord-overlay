@@ -1,0 +1,13 @@
+name = "discord-voice-overlay-token"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Paste your Discord application's Client ID here.
+DISCORD_CLIENT_ID = ""
+# Only used if Discord asks for a redirect_uri during code exchange.
+# It must also be listed under OAuth2 > Redirects in the Developer Portal.
+REDIRECT_URI = "http://localhost"
+
+# The client secret is NOT stored here. Set it with:
+#   npx wrangler secret put DISCORD_CLIENT_SECRET
