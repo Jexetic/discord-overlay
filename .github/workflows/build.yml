@@ -1,0 +1,42 @@
+name: Build helper
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+      - name: Test
+        working-directory: helper
+        run: go vet ./... && GOOS=windows go vet ./... && go test ./...
+      - name: Build Windows exe
+        working-directory: helper
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          # Set these under Settings > Secrets and variables > Actions > Variables.
+          CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
+          TOKEN_URL: ${{ vars.TOKEN_URL }}
+        run: |
+          go build -trimpath \
+            -ldflags "-H windowsgui -s -w -X main.defaultClientID=${CLIENT_ID} -X main.defaultTokenURL=${TOKEN_URL} -X main.version=${GITHUB_REF_NAME}" \
+            -o ../DiscordVoiceOverlay.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DiscordVoiceOverlay
+          path: DiscordVoiceOverlay.exe
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: DiscordVoiceOverlay.exe

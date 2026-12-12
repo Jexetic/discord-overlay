@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Discord Voice Overlay</title>
+<style>
+  :root {
+    --avatar-size: 40px;
+    --text-size: 14px;
+    --text-color: #ffffff;
+    --bg-color: rgba(30, 33, 36, 0.95);
+    --speaking-color: #43b581;
+    --gap: 8px;
+  }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  body { font-family: "gg sans", "Whitney", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+
+  /* Class names follow StreamKit's voice widget so similar custom CSS works. */
+  .voice-states { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: var(--gap); }
+  .layout-horizontal .voice-states { flex-direction: row; flex-wrap: wrap; }
+  .align-right .voice-states { align-items: flex-end; }
+  .align-right .voice-state { flex-direction: row-reverse; }
+  .layout-horizontal .voice-state { flex-direction: column; }
+
+  .voice-state { display: flex; align-items: center; gap: 8px; transition: opacity .15s; }
+  .avatar {
+    width: var(--avatar-size); height: var(--avatar-size); border-radius: 50%;
+    border: 3px solid transparent; box-sizing: border-box; object-fit: cover;
+    transition: border-color .1s;
+  }
+  .avatar.speaking { border-color: var(--speaking-color); }
+  .user { display: flex; align-items: center; gap: 4px; }
+  .name {
+    color: var(--text-color); font-size: var(--text-size); font-weight: 500; line-height: 1.3;
+    background: var(--bg-color); padding: 4px 6px; border-radius: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px;
+  }
+  .icon { width: 16px; height: 16px; fill: #ed4245; background: var(--bg-color); border-radius: 3px; padding: 3px; }
+  .hide-names .user { display: none; }
+  .dim-quiet .voice-state:not(.is-speaking) { opacity: .5; }
+  .status { color: #fff; background: rgba(0,0,0,.6); font-size: 13px; padding: 6px 8px; border-radius: 4px; display: inline-block; margin: 4px; }
+</style>
+</head>
+<body>
+<div id="app-mount"><div class="voice-container"><ul class="voice-states"></ul></div><div class="status" hidden></div></div>
+<script>
+(() => {
+  const p = new URLSearchParams(location.search);
+  const flag = (k) => ["1", "true", "yes"].includes((p.get(k) || "").toLowerCase());
+  const root = document.documentElement.style;
+  const container = document.querySelector(".voice-container");
+  const list = document.querySelector(".voice-states");
+  const statusEl = document.querySelector(".status");
+
+  // Styling options (StreamKit-style URL parameters).
+  const hex = (v) => (v && /^[0-9a-f]{3,8}$/i.test(v) ? "#" + v : v);
+  if (p.get("text_color")) root.setProperty("--text-color", hex(p.get("text_color")));
+  if (p.get("text_size")) root.setProperty("--text-size", parseInt(p.get("text_size"), 10) + "px");
+  if (p.get("avatar_size")) root.setProperty("--avatar-size", parseInt(p.get("avatar_size"), 10) + "px");
+  if (p.get("speaking_color")) root.setProperty("--speaking-color", hex(p.get("speaking_color")));
+  if (p.get("gap")) root.setProperty("--gap", parseInt(p.get("gap"), 10) + "px");
+  if (p.get("bg_color") || p.get("bg_opacity")) {
+    const c = (p.get("bg_color") || "1e2124").replace("#", "");
+    const full = c.length === 3 ? c.split("").map((x) => x + x).join("") : c.slice(0, 6);
+    const a = p.get("bg_opacity") ?? "0.95";
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+    root.setProperty("--bg-color", `rgba(${r}, ${g}, ${b}, ${a})`);
+  }
+  if (p.get("layout") === "horizontal") container.classList.add("layout-horizontal");
+  if (p.get("align") === "right") container.classList.add("align-right");
+  if (flag("hide_names")) container.classList.add("hide-names");
+  if (flag("dim_quiet")) container.classList.add("dim-quiet");
+  const speakingOnly = flag("speaking_only");
+  const hideSelf = flag("hide_self");
+  const hideBots = flag("hide_bots");
+  const hideMuteIcons = flag("hide_mute_icons");
+  const debug = flag("debug");
+
+  const ICON_MUTED = '<svg class="icon muted" viewBox="0 0 24 24"><path d="M6.7 11H5c0 1.19.34 2.3.9 3.28l1.23-1.23A4.6 4.6 0 0 1 6.7 11zM9.01 11.085c0 .03-.01.06-.01.085V5a3 3 0 0 1 5.8-1.08L9.01 11.085zM11.7 16.82 10.18 18.3A6.98 6.98 0 0 1 5 11h1.7c0 2.4 1.97 4.37 4.38 4.43l.62 1.39zM21 4.27 19.73 3 3 19.73 4.27 21l4.58-4.58c.92.6 1.98 1 3.15 1.15V21h2v-3.43c3.17-.47 5.67-3.13 5.67-6.57h-1.7c0 2.7-2.28 4.87-5 4.87-.84 0-1.63-.21-2.33-.57l1.6-1.6c.23.04.46.07.73.07a3 3 0 0 0 3-3V8.27L21 4.27z"/></svg>';
+  const ICON_DEAF = '<svg class="icon deafened" viewBox="0 0 24 24"><path d="M6.16 15.42 4.3 17.3A8.94 8.94 0 0 1 3 12.66V12a9 9 0 0 1 14.85-6.85L16.4 6.6A7 7 0 0 0 5 12v.66h2a2 2 0 0 1 2 2v1.76l-2.84-1zM21 4.27 19.73 3 3 19.73 4.27 21l3.4-3.4A2 2 0 0 0 9 17.34V16.4l3.68-3.68H17a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-1.5a1.5 1.5 0 0 1-1.5-1.5v-3.27L21 4.27zM19 12v-.04L17.4 13.5A2 2 0 0 1 19 15.46V12z"/></svg>';
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function render(s) {
+    if (debug && s.status !== "connected") {
+      statusEl.hidden = false;
+      statusEl.textContent = s.message ? `${s.status}: ${s.message}` : s.status;
+    } else if (debug && !s.channel) {
+      statusEl.hidden = false;
+      statusEl.textContent = "Not in a voice channel";
+    } else {
+      statusEl.hidden = true;
+    }
+    let members = s.members || [];
+    if (hideSelf) members = members.filter((m) => m.id !== s.selfId);
+    if (hideBots) members = members.filter((m) => !m.bot);
+    if (speakingOnly) members = members.filter((m) => m.speaking);
+
+    // Reuse rows by user id so avatars don't flicker while people talk.
+    const existing = new Map([...list.children].map((li) => [li.dataset.userid, li]));
+    const keep = new Set();
+    members.forEach((m, i) => {
+      keep.add(m.id);
+      let li = existing.get(m.id);
+      if (!li) {
+        li = document.createElement("li");
+        li.className = "voice-state";
+        li.dataset.userid = m.id;
+        li.innerHTML = '<img class="avatar" alt=""><div class="user"><span class="name"></span><span class="icons"></span></div>';
+      }
+      const img = li.querySelector(".avatar");
+      if (img.getAttribute("src") !== m.avatarUrl) img.src = m.avatarUrl;
+      img.classList.toggle("speaking", m.speaking);
+      li.classList.toggle("is-speaking", m.speaking);
+      li.classList.toggle("is-muted", m.muted);
+      li.classList.toggle("is-deafened", m.deafened);
+      li.classList.toggle("is-self", m.id === s.selfId);
+      const name = li.querySelector(".name");
+      if (name.textContent !== m.name) name.textContent = m.name;
+      const icons = hideMuteIcons ? "" : (m.deafened ? ICON_DEAF : m.muted ? ICON_MUTED : "");
+      const iconsEl = li.querySelector(".icons");
+      if (iconsEl.dataset.v !== icons) { iconsEl.innerHTML = icons; iconsEl.dataset.v = icons; }
+      if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null);
+    });
+    for (const [id, li] of existing) if (!keep.has(id)) li.remove();
+  }
+
+  if (flag("demo")) {
+    // Fake members for the setup page preview.
+    const demo = ["Alex", "Sam", "Jordan", "Riley"].map((n, i) => ({
+      id: String(i), name: n, avatarUrl: `https://cdn.discordapp.com/embed/avatars/${i}.png`,
+      muted: i === 3, deafened: false, speaking: false, bot: false,
+    }));
+    let t = 0;
+    const tick = () => { t++; demo.forEach((m, i) => (m.speaking = i < 3 && (t + i) % 3 === 0)); render({ status: "connected", selfId: "0", channel: { id: "x", name: "Demo" }, members: demo }); };
+    tick(); setInterval(tick, 900);
+    return;
+  }
+
+  function connect() {
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onmessage = (e) => { try { render(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+    ws.onclose = () => {
+      render({ status: "helper_offline", message: "overlay helper is not running", members: [] });
+      setTimeout(connect, 2000);
+    };
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

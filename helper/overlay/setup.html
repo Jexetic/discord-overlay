@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Discord Voice Overlay: setup</title>
+<style>
+  body { margin: 0; font-family: "gg sans", "Noto Sans", Helvetica, Arial, sans-serif; background: #313338; color: #dbdee1; display: flex; min-height: 100vh; }
+  form { width: 320px; padding: 20px; background: #2b2d31; display: flex; flex-direction: column; gap: 12px; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #fff; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+  input[type=number] { width: 70px; } input[type=color] { width: 48px; height: 28px; border: 0; background: none; }
+  select, input { background: #1e1f22; color: #dbdee1; border: 1px solid #111; border-radius: 4px; padding: 4px; }
+  .out { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .out input { width: 100%; box-sizing: border-box; font-family: monospace; font-size: 12px; }
+  button { background: #5865f2; color: #fff; border: 0; border-radius: 4px; padding: 8px; font-size: 14px; cursor: pointer; }
+  main { flex: 1; display: flex; flex-direction: column; padding: 20px; gap: 8px; }
+  iframe { flex: 1; border: 1px dashed #4e5058; border-radius: 8px; background: repeating-conic-gradient(#3a3c42 0 25%, #34363b 0 50%) 0 0/24px 24px; }
+  small { color: #949ba4; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1>Overlay setup</h1>
+  <label>Speaking outline color <input type="color" name="speaking_color" value="#43b581"></label>
+  <label>Name text color <input type="color" name="text_color" value="#ffffff"></label>
+  <label>Name background <input type="color" name="bg_color" value="#1e2124"></label>
+  <label>Background opacity <input type="number" name="bg_opacity" min="0" max="1" step="0.05" value="0.95"></label>
+  <label>Text size (px) <input type="number" name="text_size" min="8" max="48" value="14"></label>
+  <label>Avatar size (px) <input type="number" name="avatar_size" min="16" max="160" value="40"></label>
+  <label>Spacing (px) <input type="number" name="gap" min="0" max="40" value="8"></label>
+  <label>Layout <select name="layout"><option value="">Vertical</option><option value="horizontal">Horizontal</option></select></label>
+  <label>Align <select name="align"><option value="">Left</option><option value="right">Right</option></select></label>
+  <label>Hide names <input type="checkbox" name="hide_names"></label>
+  <label>Only show people speaking <input type="checkbox" name="speaking_only"></label>
+  <label>Dim people not speaking <input type="checkbox" name="dim_quiet"></label>
+  <label>Hide myself <input type="checkbox" name="hide_self"></label>
+  <label>Hide bots <input type="checkbox" name="hide_bots"></label>
+  <label>Hide mute/deafen icons <input type="checkbox" name="hide_mute_icons"></label>
+  <div class="out">
+    <small>Paste this into an OBS Browser Source:</small>
+    <input id="url" readonly>
+    <button type="button" id="copy">Copy URL</button>
+  </div>
+</form>
+<main>
+  <small>Preview with sample users</small>
+  <iframe id="preview"></iframe>
+</main>
+<script>
+  const f = document.getElementById("f");
+  const defaults = { speaking_color: "#43b581", text_color: "#ffffff", bg_color: "#1e2124", bg_opacity: "0.95", text_size: "14", avatar_size: "40", gap: "8" };
+  // Restore the last settings used on this page.
+  const saved = new URLSearchParams(localStorage.getItem("overlayParams") || "");
+  for (const el of f.elements) {
+    if (!el.name || !saved.has(el.name)) continue;
+    const v = saved.get(el.name);
+    if (el.type === "checkbox") el.checked = v === "true";
+    else el.value = el.type === "color" ? "#" + v : v;
+  }
+  function build() {
+    const p = new URLSearchParams();
+    for (const el of f.elements) {
+      if (!el.name) continue;
+      if (el.type === "checkbox") { if (el.checked) p.set(el.name, "true"); continue; }
+      if (!el.value || el.value === defaults[el.name]) continue;
+      p.set(el.name, el.type === "color" ? el.value.slice(1) : el.value);
+    }
+    const qs = p.toString();
+    localStorage.setItem("overlayParams", qs);
+    document.getElementById("url").value = location.origin + "/" + (qs ? "?" + qs : "");
+    document.getElementById("preview").src = "/?demo=true" + (qs ? "&" + qs : "");
+  }
+  f.addEventListener("input", build);
+  document.getElementById("copy").onclick = () => {
+    const u = document.getElementById("url");
+    u.select(); navigator.clipboard?.writeText(u.value).catch(() => document.execCommand("copy"));
+  };
+  build();
+</script>
+</body>
+</html>
