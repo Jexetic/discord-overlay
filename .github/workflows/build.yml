@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Needed so a v* tag can create a release and attach the exe.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
