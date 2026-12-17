@@ -55,7 +55,7 @@ func runSession(cfg Config, st *State, stop <-chan struct{}) error {
 		st.SetStatus("error", "handshake failed: "+err.Error())
 		return err
 	}
-	if err := authenticate(r, cfg, func() { st.SetStatus("authorizing", "") }); err != nil {
+	if err := authenticate(r, cfg, func() { st.SetStatus("authorizing", "") }, st.SetSelf); err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "4006") || strings.Contains(strings.ToLower(msg), "not authorized") {
 			msg += " (is your account added as an app tester?)"

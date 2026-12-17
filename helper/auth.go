@@ -112,10 +112,21 @@ func exchangeCode(cfg Config, code string) (*tokenSet, error) {
 
 // authenticate logs the RPC connection in, reusing or refreshing a saved token
 // when possible and falling back to Discord's in-app approval prompt.
-func authenticate(r *RPC, cfg Config, onPrompt func()) error {
+func authenticate(r *RPC, cfg Config, onPrompt func(), onUser func(id string)) error {
 	tryAuth := func(t *tokenSet) error {
-		_, err := r.Request("AUTHENTICATE", map[string]string{"access_token": t.AccessToken}, "")
-		return err
+		data, err := r.Request("AUTHENTICATE", map[string]string{"access_token": t.AccessToken}, "")
+		if err != nil {
+			return err
+		}
+		var resp struct {
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
+		}
+		if json.Unmarshal(data, &resp) == nil && resp.User.ID != "" {
+			onUser(resp.User.ID)
+		}
+		return nil
 	}
 
 	if t := loadToken(); t != nil {

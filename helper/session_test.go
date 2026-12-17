@@ -129,6 +129,9 @@ func TestSessionFollowsVoiceChannel(t *testing.T) {
 		s := st.Snapshot()
 		return s.Channel != nil && s.Channel.ID == "c2" && len(s.Members) == 2 && s.Members[1].Name == "Riley"
 	})
+	if id := st.Snapshot().SelfID; id != "1" {
+		t.Fatalf("self id not set from AUTHENTICATE: %q", id)
+	}
 	if tok := loadToken(); tok == nil || tok.AccessToken != "tok" {
 		t.Fatalf("token not saved: %+v", tok)
 	}
